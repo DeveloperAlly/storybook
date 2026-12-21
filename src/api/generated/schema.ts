@@ -1089,6 +1089,18 @@ export interface components {
             textLayer?: components["schemas"]["TextLayer"];
         };
         Page: components["schemas"]["PageFields"] & {
+            moment: unknown;
+            place: unknown;
+            cast: unknown;
+            refPhotoAssetIds: unknown;
+            words: unknown;
+            mood: unknown;
+            layout: unknown;
+            background: unknown;
+            outfits: unknown;
+            timeOfDay: unknown;
+            weather: unknown;
+            textLayer: unknown;
             id: string;
             slot: components["schemas"]["SlotName"];
             status: components["schemas"]["PageStatus"];
@@ -1121,6 +1133,16 @@ export interface components {
             pageOrder?: string[];
         };
         Story: components["schemas"]["StoryFields"] & {
+            workingTitle: unknown;
+            title: unknown;
+            subtitle: unknown;
+            occasion: unknown;
+            pageShape: unknown;
+            pageCountTarget: unknown;
+            cover: unknown;
+            dedication: unknown;
+            endPage: unknown;
+            pageOrder: unknown;
             id: string;
             cast: string[];
             pages: components["schemas"]["Page"][];
@@ -1221,7 +1243,10 @@ export interface components {
         CharacterList: {
             items: components["schemas"]["Character"][];
         };
-        CharacterCreate: components["schemas"]["CharacterFields"] & Record<string, never>;
+        CharacterCreate: components["schemas"]["CharacterFields"] & {
+            name: unknown;
+            role: unknown;
+        };
         CharacterPatch: components["schemas"]["CharacterFields"];
         /** @enum {string} */
         JobType: "traits" | "character-sheet" | "page" | "cover" | "edit";

@@ -18,7 +18,9 @@
   width: var(--sb-size-toggle-track);
   height: calc(var(--sb-size-toggle-thumb) + var(--sb-space-1) * 2);
   border-radius: var(--sb-radius-pill);
-  background: var(--sb-color-border);
+
+  /* Muted text colour, not the border colour, so the off state meets WCAG 1.4.11 (3:1 against the surface). */
+  background: var(--sb-color-text-muted);
   transition-property: background-color;
   transition-duration: var(--sb-motion-fast);
 }

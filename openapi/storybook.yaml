@@ -1269,6 +1269,19 @@ components:
         - type: object
           required: [id, slot, moment, place, cast, refPhotoAssetIds, words, mood, layout, background, outfits, timeOfDay, weather, textLayer, status]
           properties:
+            # Required fields declared in the base schema are listed here as {} so openapi-typescript keeps them required; their types come from the base.
+            moment: {}
+            place: {}
+            cast: {}
+            refPhotoAssetIds: {}
+            words: {}
+            mood: {}
+            layout: {}
+            background: {}
+            outfits: {}
+            timeOfDay: {}
+            weather: {}
+            textLayer: {}
             id: { type: string }
             slot: { $ref: '#/components/schemas/SlotName' }
             status: { $ref: '#/components/schemas/PageStatus' }
@@ -1313,6 +1326,17 @@ components:
         - type: object
           required: [id, workingTitle, title, subtitle, occasion, pageShape, pageCountTarget, cover, dedication, endPage, pageOrder, cast, pages, editionId, templateId, updatedAt]
           properties:
+            # Required fields declared in the base schema are listed here as {} so openapi-typescript keeps them required; their types come from the base.
+            workingTitle: {}
+            title: {}
+            subtitle: {}
+            occasion: {}
+            pageShape: {}
+            pageCountTarget: {}
+            cover: {}
+            dedication: {}
+            endPage: {}
+            pageOrder: {}
             id: { type: string }
             cast: { type: array, items: { type: string } }
             pages: { type: array, items: { $ref: '#/components/schemas/Page' } }
@@ -1448,6 +1472,10 @@ components:
         - $ref: '#/components/schemas/CharacterFields'
         - type: object
           required: [name, role]
+          properties:
+            # Required fields declared in the base schema are listed here as {} so openapi-typescript keeps them required; their types come from the base.
+            name: {}
+            role: {}
     CharacterPatch: { $ref: '#/components/schemas/CharacterFields' }
 
     # ------------------------------------------------------------ jobs
