@@ -1,0 +1,50 @@
+/* Defaults use app tokens; a book theme scope can point --slot-* at book tokens. */
+.slot {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--slot-bg, var(--sb-color-placeholder));
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.slot[data-fit='contain'] .image {
+  object-fit: contain;
+}
+
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sb-space-2);
+  width: 100%;
+  height: 100%;
+  padding: var(--sb-space-5);
+  text-align: center;
+  color: var(--slot-ink, var(--sb-color-placeholder-text));
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 var(--sb-space-4),
+    var(--slot-stripe, var(--sb-color-border)) var(--sb-space-4) calc(var(--sb-space-4) + var(--sb-border-thin))
+  );
+}
+
+.slotName {
+  font-family: var(--sb-font-body);
+  font-size: var(--sb-font-size-xs);
+  font-weight: var(--sb-font-weight-bold);
+  letter-spacing: var(--sb-letter-spacing-caps);
+  text-transform: uppercase;
+}
+
+.caption {
+  max-width: var(--sb-size-readable-max);
+  font-family: var(--sb-font-body);
+  font-size: var(--sb-font-size-sm);
+  line-height: var(--sb-line-height-normal);
+}

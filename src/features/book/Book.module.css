@@ -1,0 +1,39 @@
+.book {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sb-space-4);
+  width: 100%;
+  max-width: var(--sb-size-book-max);
+  margin: 0 auto;
+}
+
+.stage {
+  border-radius: var(--book-radius-page);
+  touch-action: pan-y;
+}
+
+.page {
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--book-radius-page);
+  background: var(--book-color-paper);
+  color: var(--book-color-ink);
+  box-shadow: var(--book-shadow-page);
+  animation: turn var(--sb-motion-normal) ease-out;
+
+  --slot-bg: var(--book-color-placeholder);
+  --slot-ink: var(--book-color-placeholder-ink);
+  --slot-stripe: var(--book-color-paper);
+}
+
+.page[data-shape='square'] { aspect-ratio: 1; }
+.page[data-shape='portrait'] { aspect-ratio: 3 / 4; }
+.page[data-shape='landscape'] { aspect-ratio: 4 / 3; }
+.page[data-layout='spread'] { aspect-ratio: 2; }
+
+@keyframes turn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

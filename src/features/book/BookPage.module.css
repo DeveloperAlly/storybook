@@ -1,0 +1,72 @@
+.image {
+  position: absolute;
+  inset: 0;
+}
+
+.panelLayout {
+  display: grid;
+  grid-template-rows: 3fr 1fr;
+  height: 100%;
+}
+
+.panelLayout .image {
+  position: relative;
+  inset: auto;
+}
+
+.centred {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--book-space-text);
+  height: 100%;
+  padding: var(--book-space-page);
+  text-align: center;
+}
+
+.coverTitle {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: var(--sb-layer-raised);
+  padding: var(--book-space-page);
+  background: var(--book-color-overlay);
+  color: var(--book-color-overlay-ink);
+  text-align: center;
+}
+
+.title,
+.endTitle {
+  margin: 0;
+  font-family: var(--book-font-title);
+  font-size: var(--book-font-size-title);
+  line-height: var(--sb-line-height-tight);
+}
+
+.endTitle {
+  font-size: var(--book-font-size-larger);
+}
+
+.subtitle {
+  margin: var(--book-space-text) 0 0;
+  font-family: var(--book-font-body);
+  font-size: var(--book-font-size-subtitle);
+}
+
+.caption {
+  margin: 0;
+  font-family: var(--book-font-body);
+  font-size: var(--book-font-size-caption);
+  color: var(--book-color-accent);
+  letter-spacing: var(--sb-letter-spacing-caps);
+  text-transform: uppercase;
+}
+
+.dedication {
+  max-width: 80%;
+  margin: 0;
+  font-family: var(--book-font-title);
+  font-size: var(--book-font-size-larger);
+  font-style: italic;
+  line-height: var(--book-line-height-body);
+}

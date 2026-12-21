@@ -1,0 +1,97 @@
+{
+  "extends": [
+    "stylelint-config-standard"
+  ],
+  "rules": {
+    "selector-class-pattern": "^[a-z][a-zA-Z0-9]*$",
+    "color-no-hex": true,
+    "color-named": "never",
+    "function-disallowed-list": [
+      "rgb",
+      "rgba",
+      "hsl",
+      "hsla",
+      "hwb",
+      "lab",
+      "lch",
+      "oklab",
+      "oklch",
+      "color"
+    ],
+    "unit-disallowed-list": [
+      [
+        "px",
+        "rem",
+        "em",
+        "pt",
+        "pc",
+        "cm",
+        "mm",
+        "in",
+        "ch",
+        "ex"
+      ],
+      {
+        "ignoreMediaFeatureNames": {
+          "rem": [
+            "width",
+            "min-width",
+            "max-width"
+          ]
+        }
+      }
+    ],
+    "declaration-property-value-allowed-list": {
+      "font-family": [
+        "/^var\\(--/",
+        "inherit"
+      ],
+      "font-size": [
+        "/^var\\(--/",
+        "inherit"
+      ],
+      "font-weight": [
+        "/^var\\(--/",
+        "inherit"
+      ],
+      "line-height": [
+        "/^var\\(--/",
+        "inherit"
+      ],
+      "border-radius": [
+        "/^var\\(--/",
+        "0",
+        "inherit"
+      ],
+      "box-shadow": [
+        "/^var\\(--/",
+        "none"
+      ],
+      "text-shadow": [
+        "/^var\\(--/",
+        "none"
+      ],
+      "transition-duration": [
+        "/^var\\(--/"
+      ],
+      "z-index": [
+        "/^var\\(--/"
+      ]
+    },
+    "custom-property-pattern": null
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/theme/**/*.css"
+      ],
+      "rules": {
+        "color-no-hex": null,
+        "color-named": null,
+        "function-disallowed-list": null,
+        "unit-disallowed-list": null,
+        "declaration-property-value-allowed-list": null
+      }
+    }
+  ]
+}

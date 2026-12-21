@@ -1,0 +1,17 @@
+.card {
+  min-width: 0;
+  border: var(--sb-border-thin) solid var(--sb-color-border);
+  border-radius: var(--sb-radius-lg);
+  background: var(--sb-color-surface);
+  box-shadow: var(--sb-shadow-sm);
+}
+
+.card[data-tone='soft'] {
+  background: var(--sb-color-accent-soft);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.card[data-padding='4'] { padding: var(--sb-space-4); }
+.card[data-padding='5'] { padding: var(--sb-space-5); }
+.card[data-padding='6'] { padding: var(--sb-space-6); }

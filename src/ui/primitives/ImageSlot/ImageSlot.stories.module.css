@@ -1,0 +1,4 @@
+.square {
+  width: var(--sb-size-card-min);
+  aspect-ratio: 1;
+}

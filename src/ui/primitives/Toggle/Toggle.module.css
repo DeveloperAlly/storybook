@@ -1,0 +1,51 @@
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sb-space-2);
+  min-height: var(--sb-size-control);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sb-color-text);
+  font-family: var(--sb-font-body);
+  font-size: var(--sb-font-size-sm);
+  cursor: pointer;
+}
+
+.track {
+  position: relative;
+  display: inline-block;
+  width: var(--sb-size-toggle-track);
+  height: calc(var(--sb-size-toggle-thumb) + var(--sb-space-1) * 2);
+  border-radius: var(--sb-radius-pill);
+
+  /* Muted text colour, not the border colour, so the off state meets WCAG 1.4.11 (3:1 against the surface). */
+  background: var(--sb-color-text-muted);
+  transition-property: background-color;
+  transition-duration: var(--sb-motion-fast);
+}
+
+.thumb {
+  position: absolute;
+  top: var(--sb-space-1);
+  left: var(--sb-space-1);
+  width: var(--sb-size-toggle-thumb);
+  height: var(--sb-size-toggle-thumb);
+  border-radius: var(--sb-radius-pill);
+  background: var(--sb-color-surface);
+  box-shadow: var(--sb-shadow-sm);
+  transition-property: transform;
+  transition-duration: var(--sb-motion-fast);
+}
+
+.toggle[aria-checked='true'] .track {
+  background: var(--sb-color-accent);
+}
+
+.toggle[aria-checked='true'] .thumb {
+  transform: translateX(calc(var(--sb-size-toggle-track) - var(--sb-size-toggle-thumb) - var(--sb-space-1) * 2));
+}
+
+.label {
+  font-weight: var(--sb-font-weight-medium);
+}
