@@ -21,4 +21,16 @@ describe('HomeScreen', () => {
     await userEvent.selectOptions(screen.getByLabelText('Book theme'), 'theme_rose_v1');
     expect(screen.getByTestId('theme-scope-book').dataset.bookTheme).toBe('theme_rose_v1');
   });
+
+  it('scrolls to a section from the header without changing the URL fragment the router uses', async () => {
+    renderWithProviders(<HomeScreen />);
+    const target = document.getElementById('how-it-works');
+    expect(target).not.toBeNull();
+    let scrolled = false;
+    if (target) target.scrollIntoView = () => { scrolled = true; };
+    const before = window.location.hash;
+    await userEvent.click(screen.getByRole('link', { name: 'How it works' }));
+    expect(scrolled).toBe(true);
+    expect(window.location.hash).toBe(before);
+  });
 });

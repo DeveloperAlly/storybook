@@ -1,11 +1,18 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Badge, Stack, Text } from '../../primitives';
 import styles from './AppHeader.module.css';
 
 export interface NavLink {
   label: string;
-  href: string;
+  /** Id of the element on this page to scroll to. Kept out of the URL fragment, which the hash router owns. */
+  targetId: string;
 }
+
+const scrollToTarget = (targetId: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+  event.preventDefault();
+  const target = document.getElementById(targetId);
+  target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
 
 export interface AppHeaderProps {
   brand: string;
@@ -25,7 +32,7 @@ export const AppHeader = ({ brand, tagline, links, actions }: AppHeaderProps) =>
       </Stack>
       <Stack as="nav" direction="row" align="center" gap={4} wrap aria-label="Main">
         {links.map((link) => (
-          <a key={link.href} className={styles.link} href={link.href}>
+          <a key={link.targetId} className={styles.link} href={`#${link.targetId}`} onClick={scrollToTarget(link.targetId)}>
             {link.label}
           </a>
         ))}

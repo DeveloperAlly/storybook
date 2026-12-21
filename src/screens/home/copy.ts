@@ -3,8 +3,8 @@ export const homeCopy = {
   brand: 'Storybook',
   tagline: 'tab on onlyfires.fun',
   nav: [
-    { label: 'How it works', href: '#how-it-works' },
-    { label: 'Sign in', href: '#sign-in' },
+    { label: 'How it works', targetId: 'how-it-works' },
+    { label: 'Sign in', targetId: 'sign-in' },
   ],
   darkMode: 'Dark mode',
   hero: {

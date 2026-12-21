@@ -246,6 +246,7 @@ paths:
       tags: [registries]
       operationId: listThemes
       summary: Themes, fonts, palettes, layouts
+      security: []
       responses:
         '200':
           description: Themes
