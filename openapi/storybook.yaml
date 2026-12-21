@@ -1,0 +1,1803 @@
+openapi: 3.1.0
+info:
+  title: Storybook API
+  version: 0.1.0
+  description: |
+    Storybook turns a couple's real moments into an illustrated cartoon book.
+    Source: the "API by screen" tab of the Storybook POC spec (consolidated endpoints table),
+    plus fields from the latest wireframes (page text layer, per-page background, outfits,
+    time and weather, regenerate feedback, advanced model settings). Fields added beyond the
+    API tab are marked with `x-added-from: wireframe`.
+    Conventions: JSON over HTTPS under /v1. A session cookie is required unless an operation
+    is marked `security: []`. Async operations return 202 with job ids. Errors share one shape.
+servers:
+  - url: /v1
+security:
+  - session: []
+tags:
+  - name: auth
+  - name: connections
+  - name: registries
+  - name: assets
+  - name: stories
+  - name: characters
+  - name: jobs
+  - name: renditions
+  - name: editions
+  - name: books
+
+paths:
+  # ---------------------------------------------------------------- Auth and account
+  /auth/magic-links:
+    post:
+      tags: [auth]
+      operationId: createMagicLink
+      summary: Email a sign-in link
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MagicLinkRequest' }
+      responses:
+        '202': { description: Link sent }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/sessions:
+    post:
+      tags: [auth]
+      operationId: createSession
+      summary: Start a session (magic token or Google code)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessionRequest' }
+      responses:
+        '200':
+          description: Session started; sets the session cookie
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        default: { $ref: '#/components/responses/Error' }
+  /me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      summary: Profile, trial, terms, plan, storage location
+      responses:
+        '200':
+          description: The signed-in user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [auth]
+      operationId: updateMe
+      summary: Save plan (free or paid) and storage location
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MePatch' }
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        default: { $ref: '#/components/responses/Error' }
+  /me/terms-acceptances:
+    post:
+      tags: [auth]
+      operationId: acceptTerms
+      summary: Record terms acceptance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TermsAcceptanceRequest' }
+      responses:
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TermsAcceptance' }
+        default: { $ref: '#/components/responses/Error' }
+
+  # ---------------------------------------------------------------- Connections and usage
+  /connections:
+    get:
+      tags: [connections]
+      operationId: listConnections
+      summary: Connected providers with status, cap and expiry; never the key
+      responses:
+        '200':
+          description: Connections
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConnectionList' }
+        default: { $ref: '#/components/responses/Error' }
+  /connections/{provider}/start:
+    post:
+      tags: [connections]
+      operationId: startConnection
+      summary: Start OAuth (OpenRouter PKCE, Hugging Face, Google Drive); returns redirect URL
+      parameters:
+        - $ref: '#/components/parameters/Provider'
+      responses:
+        '200':
+          description: Redirect target
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConnectionStart' }
+        default: { $ref: '#/components/responses/Error' }
+  /connections/{provider}/callback:
+    get:
+      tags: [connections]
+      operationId: connectionCallback
+      summary: Exchange the code server-side and store the key encrypted
+      parameters:
+        - $ref: '#/components/parameters/Provider'
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        '302': { description: Redirects back to the app }
+        default: { $ref: '#/components/responses/Error' }
+  /connections/keys:
+    post:
+      tags: [connections]
+      operationId: saveConnectionKey
+      summary: Save a pasted key after validating it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConnectionKeyRequest' }
+      responses:
+        '201':
+          description: Saved connection (the key is never returned)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Connection' }
+        default: { $ref: '#/components/responses/Error' }
+  /connections/{connectionId}/picker-token:
+    post:
+      tags: [connections]
+      operationId: createPickerToken
+      summary: Short-lived Drive access token for the Google Picker
+      parameters:
+        - $ref: '#/components/parameters/ConnectionId'
+      responses:
+        '200':
+          description: Token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PickerToken' }
+        default: { $ref: '#/components/responses/Error' }
+  /connections/{connectionId}:
+    delete:
+      tags: [connections]
+      operationId: deleteConnection
+      summary: Disconnect; deletes the key and pauses jobs using it
+      parameters:
+        - $ref: '#/components/parameters/ConnectionId'
+      responses:
+        '204': { description: Disconnected }
+        default: { $ref: '#/components/responses/Error' }
+  /usage:
+    get:
+      tags: [connections]
+      operationId: getUsage
+      summary: Spent so far, cap, who pays
+      responses:
+        '200':
+          description: Usage
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usage' }
+        default: { $ref: '#/components/responses/Error' }
+  /usage/cap:
+    put:
+      tags: [connections]
+      operationId: setUsageCap
+      summary: Set the spending cap
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UsageCapRequest' }
+      responses:
+        '200':
+          description: Usage with the new cap
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usage' }
+        default: { $ref: '#/components/responses/Error' }
+
+  # ---------------------------------------------------------------- Registries
+  /style-packs:
+    get:
+      tags: [registries]
+      operationId: listStylePacks
+      summary: Style packs that passed the style check, by family, with sample images and licence status
+      responses:
+        '200':
+          description: Style packs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StylePackList' }
+        default: { $ref: '#/components/responses/Error' }
+  /models:
+    get:
+      tags: [registries]
+      operationId: listModels
+      summary: Model registry, cost rule, edit support, credential sources
+      responses:
+        '200':
+          description: Models
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModelList' }
+        default: { $ref: '#/components/responses/Error' }
+  /themes:
+    get:
+      tags: [registries]
+      operationId: listThemes
+      summary: Themes, fonts, palettes, layouts
+      responses:
+        '200':
+          description: Themes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThemeList' }
+        default: { $ref: '#/components/responses/Error' }
+  /estimates:
+    get:
+      tags: [registries]
+      operationId: getEstimate
+      summary: Whole-book image count, cost and time from setup options
+      parameters:
+        - { name: pageCount, in: query, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: styleCount, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageShape, in: query, required: false, schema: { $ref: '#/components/schemas/PageShape' } }
+      responses:
+        '200':
+          description: Estimate
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estimate' }
+        default: { $ref: '#/components/responses/Error' }
+
+  # ---------------------------------------------------------------- Assets
+  /assets:
+    post:
+      tags: [assets]
+      operationId: createAssetUpload
+      summary: Signed upload URL by purpose (incl. capture-frame); returns location and retention
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssetUploadRequest' }
+      responses:
+        '201':
+          description: Upload target
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssetUpload' }
+        default: { $ref: '#/components/responses/Error' }
+  /assets/import:
+    post:
+      tags: [assets]
+      operationId: importAssets
+      summary: Copy picked Google Drive files in for one job run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssetImportRequest' }
+      responses:
+        '201':
+          description: Imported assets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssetList' }
+        default: { $ref: '#/components/responses/Error' }
+
+  # ---------------------------------------------------------------- Stories
+  /stories:
+    get:
+      tags: [stories]
+      operationId: listStories
+      summary: List drafts
+      responses:
+        '200':
+          description: Drafts to resume
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorySummaryList' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [stories]
+      operationId: createStory
+      summary: Create story, empty pages, draft edition (or trial template)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StoryCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoryCreated' }
+        default: { $ref: '#/components/responses/Error' }
+  /stories/{storyId}:
+    parameters:
+      - $ref: '#/components/parameters/StoryId'
+    get:
+      tags: [stories]
+      operationId: getStory
+      summary: Story with pages
+      responses:
+        '200':
+          description: Story
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Story' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [stories]
+      operationId: updateStory
+      summary: Setup, title, cover, dedication, end, page order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StoryPatch' }
+      responses:
+        '200':
+          description: Story
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Story' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [stories]
+      operationId: deleteStory
+      summary: Delete book and its editions
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Error' }
+  /stories/{storyId}/pages:
+    parameters:
+      - $ref: '#/components/parameters/StoryId'
+    post:
+      tags: [stories]
+      operationId: addPage
+      summary: Add page
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PageCreate' }
+      responses:
+        '201':
+          description: Page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Page' }
+        default: { $ref: '#/components/responses/Error' }
+  /stories/{storyId}/pages/{pageId}:
+    parameters:
+      - $ref: '#/components/parameters/StoryId'
+      - $ref: '#/components/parameters/PageId'
+    patch:
+      tags: [stories]
+      operationId: updatePage
+      summary: Edit page fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PagePatch' }
+      responses:
+        '200':
+          description: Page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Page' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [stories]
+      operationId: deletePage
+      summary: Remove page
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Error' }
+
+  # ---------------------------------------------------------------- Characters
+  /characters:
+    get:
+      tags: [characters]
+      operationId: listCharacters
+      summary: Cast with status, photos, traits, consent, locks
+      responses:
+        '200':
+          description: Characters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CharacterList' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [characters]
+      operationId: createCharacter
+      summary: Add person or pet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CharacterCreate' }
+      responses:
+        '201':
+          description: Character
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Character' }
+        default: { $ref: '#/components/responses/Error' }
+  /characters/{characterId}:
+    parameters:
+      - $ref: '#/components/parameters/CharacterId'
+    patch:
+      tags: [characters]
+      operationId: updateCharacter
+      summary: Name, role, consent, personality, traits
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CharacterPatch' }
+      responses:
+        '200':
+          description: Character
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Character' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [characters]
+      operationId: deleteCharacter
+      summary: Remove character
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Error' }
+  /characters/{characterId}/photos:
+    parameters:
+      - $ref: '#/components/parameters/CharacterId'
+    post:
+      tags: [characters]
+      operationId: attachPhoto
+      summary: Attach and face-check photo or capture frame
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoAttach' }
+      responses:
+        '201':
+          description: Photo with face check result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Photo' }
+        default: { $ref: '#/components/responses/Error' }
+  /characters/{characterId}/photos/{photoId}:
+    parameters:
+      - $ref: '#/components/parameters/CharacterId'
+      - { name: photoId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [characters]
+      operationId: deletePhoto
+      summary: Remove photo
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Error' }
+  /characters/{characterId}/locks/{stylePackId}:
+    parameters:
+      - $ref: '#/components/parameters/CharacterId'
+      - { name: stylePackId, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [characters]
+      operationId: lockCharacter
+      summary: Lock sheet and traits for a style
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LockRequest' }
+      responses:
+        '200':
+          description: Lock
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lock' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [characters]
+      operationId: unlockCharacter
+      summary: Unlock; returns stale pages
+      responses:
+        '200':
+          description: Pages that became stale
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnlockResult' }
+        default: { $ref: '#/components/responses/Error' }
+
+  # ---------------------------------------------------------------- Jobs
+  /jobs:
+    get:
+      tags: [jobs]
+      operationId: listJobs
+      summary: List by story, batch or status, with summary
+      parameters:
+        - { name: storyId, in: query, schema: { type: string } }
+        - { name: batchId, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/JobStatus' } }
+      responses:
+        '200':
+          description: Jobs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobList' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [jobs]
+      operationId: createJobs
+      summary: Queue one job or a batch (traits, character-sheet incl. style previews, page, cover, edit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobsRequest' }
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobsQueued' }
+        '402': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /jobs/estimate:
+    post:
+      tags: [jobs]
+      operationId: estimateJobs
+      summary: Exact cost of a job or batch, who pays, and whether it fits the cap
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobsRequest' }
+      responses:
+        '200':
+          description: Estimate
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobEstimate' }
+        default: { $ref: '#/components/responses/Error' }
+  /jobs/events:
+    get:
+      tags: [jobs]
+      operationId: streamJobEvents
+      summary: Server-sent job and usage updates for a story
+      parameters:
+        - { name: storyId, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Event stream; each event's data is a JobEvent
+          content:
+            text/event-stream:
+              schema: { $ref: '#/components/schemas/JobEvent' }
+        default: { $ref: '#/components/responses/Error' }
+  /jobs/{jobId}:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [jobs]
+      operationId: getJob
+      summary: Status, progress, result, prompt layers, cost, billedTo
+      responses:
+        '200':
+          description: Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [jobs]
+      operationId: cancelJob
+      summary: Cancel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobPatch' }
+      responses:
+        '200':
+          description: Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        default: { $ref: '#/components/responses/Error' }
+  /jobs/{jobId}/resume:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      tags: [jobs]
+      operationId: resumeJob
+      summary: Resume a job and its paused batch after credits ran out
+      responses:
+        '200':
+          description: Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        default: { $ref: '#/components/responses/Error' }
+  /batches/{batchId}:
+    parameters:
+      - { name: batchId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [jobs]
+      operationId: updateBatch
+      summary: Pause or resume a batch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BatchPatch' }
+      responses:
+        '200':
+          description: Batch
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Batch' }
+        default: { $ref: '#/components/responses/Error' }
+
+  # ---------------------------------------------------------------- Renditions
+  /renditions:
+    get:
+      tags: [renditions]
+      operationId: listRenditions
+      summary: Filter by story, edition, slot, character, style, model, preview
+      parameters:
+        - { name: storyId, in: query, schema: { type: string } }
+        - { name: editionId, in: query, schema: { type: string } }
+        - { name: slot, in: query, schema: { type: string } }
+        - { name: characterId, in: query, schema: { type: string } }
+        - { name: stylePackId, in: query, schema: { type: string } }
+        - { name: modelId, in: query, schema: { type: string } }
+        - { name: preview, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          description: Renditions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RenditionList' }
+        default: { $ref: '#/components/responses/Error' }
+
+  # ---------------------------------------------------------------- Editions
+  /editions/{editionId}:
+    parameters:
+      - $ref: '#/components/parameters/EditionId'
+    get:
+      tags: [editions]
+      operationId: getEdition
+      summary: Edition with shortlist, slots, readiness, music, cues, theme
+      responses:
+        '200':
+          description: Edition
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Edition' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [editions]
+      operationId: updateEdition
+      summary: Shortlist, style pack, theme, reading mode, phone spread mode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EditionPatch' }
+      responses:
+        '200':
+          description: Edition
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Edition' }
+        default: { $ref: '#/components/responses/Error' }
+  /editions/{editionId}/slots/{slot}:
+    parameters:
+      - $ref: '#/components/parameters/EditionId'
+      - { name: slot, in: path, required: true, schema: { $ref: '#/components/schemas/SlotName' } }
+    put:
+      tags: [editions]
+      operationId: putSlot
+      summary: Set, accept, unlock or swap one slot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SlotChange' }
+      responses:
+        '200':
+          description: Slot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Slot' }
+        default: { $ref: '#/components/responses/Error' }
+  /editions/{editionId}/slots:
+    parameters:
+      - $ref: '#/components/parameters/EditionId'
+    patch:
+      tags: [editions]
+      operationId: patchSlots
+      summary: Set many slots at once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SlotsPatch' }
+      responses:
+        '200':
+          description: Edition
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Edition' }
+        default: { $ref: '#/components/responses/Error' }
+  /editions/{editionId}/music:
+    parameters:
+      - $ref: '#/components/parameters/EditionId'
+    put:
+      tags: [editions]
+      operationId: putMusic
+      summary: Attach track with permission
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MusicPut' }
+      responses:
+        '200':
+          description: Music
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Music' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [editions]
+      operationId: deleteMusic
+      summary: Remove track
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Error' }
+  /editions/{editionId}/cues:
+    parameters:
+      - $ref: '#/components/parameters/EditionId'
+    put:
+      tags: [editions]
+      operationId: putCues
+      summary: Replace cue list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CuesPut' }
+      responses:
+        '200':
+          description: Cues saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CuesPut' }
+        default: { $ref: '#/components/responses/Error' }
+  /editions/{editionId}/book:
+    parameters:
+      - $ref: '#/components/parameters/EditionId'
+    get:
+      tags: [editions]
+      operationId: getDraftBook
+      summary: Compile draft book.json
+      responses:
+        '200':
+          description: Draft book.json (not public)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookJson' }
+        default: { $ref: '#/components/responses/Error' }
+  /editions/{editionId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/EditionId'
+    post:
+      tags: [editions]
+      operationId: freezeVersion
+      summary: Freeze a book.json version
+      responses:
+        '201':
+          description: Frozen version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EditionVersion' }
+        default: { $ref: '#/components/responses/Error' }
+  /editions/{editionId}/publication:
+    parameters:
+      - $ref: '#/components/parameters/EditionId'
+    put:
+      tags: [editions]
+      operationId: publishEdition
+      summary: Publish or change access
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PublicationPut' }
+      responses:
+        '200':
+          description: Publication
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Publication' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [editions]
+      operationId: unpublishEdition
+      summary: Unpublish
+      responses:
+        '204': { description: Unpublished }
+        default: { $ref: '#/components/responses/Error' }
+
+  # ---------------------------------------------------------------- Books (public reader)
+  /books/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/BookSlug'
+    get:
+      tags: [books]
+      operationId: getBook
+      summary: Published book.json
+      security: []
+      responses:
+        '200':
+          description: Published book.json
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookJson' }
+        default: { $ref: '#/components/responses/Error' }
+  /books/{slug}/access:
+    parameters:
+      - $ref: '#/components/parameters/BookSlug'
+    post:
+      tags: [books]
+      operationId: getBookAccess
+      summary: Password to short-lived token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookAccessRequest' }
+      responses:
+        '200':
+          description: Token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookAccess' }
+        default: { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: sb_session
+
+  parameters:
+    Provider:
+      { name: provider, in: path, required: true, schema: { $ref: '#/components/schemas/ConnectionProvider' } }
+    ConnectionId: { name: connectionId, in: path, required: true, schema: { type: string } }
+    StoryId: { name: storyId, in: path, required: true, schema: { type: string } }
+    PageId: { name: pageId, in: path, required: true, schema: { type: string } }
+    CharacterId: { name: characterId, in: path, required: true, schema: { type: string } }
+    JobId: { name: jobId, in: path, required: true, schema: { type: string } }
+    EditionId: { name: editionId, in: path, required: true, schema: { type: string } }
+    BookSlug: { name: slug, in: path, required: true, schema: { type: string } }
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    # ------------------------------------------------------------ shared
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        field: { type: [string, 'null'] }
+    Timestamp: { type: string, format: date-time }
+    Usd: { type: number, minimum: 0 }
+    Fraction: { type: number, minimum: 0, maximum: 1 }
+    HexColour: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+    ImageRef:
+      type: object
+      required: [url, alt]
+      properties:
+        url: { type: string }
+        alt: { type: string }
+    PageShape: { type: string, enum: [square, portrait, landscape] }
+    PageLayout: { type: string, enum: [full-bleed, text-panel, spread] }
+    BookPageLayout: { type: string, enum: [cover, dedication, full-bleed, text-panel, spread, end] }
+    SlotName:
+      type: string
+      description: cover, end, page-N or page-N-M (spread). Sheet slots belong to a character.
+      pattern: '^(cover|end|page-[0-9]+(-[0-9]+)?)$'
+    Mood: { type: string, enum: [funny, tender, adventurous, quiet] }
+    BilledTo: { type: string, enum: [platform, user] }
+
+    # ------------------------------------------------------------ auth and account
+    MagicLinkRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    SessionRequest:
+      type: object
+      required: [provider]
+      properties:
+        provider: { type: string, enum: [email, google] }
+        token: { type: string }
+        code: { type: string }
+        state: { type: string }
+    Session:
+      type: object
+      required: [user]
+      properties:
+        user: { $ref: '#/components/schemas/Me' }
+    TermsAcceptanceRequest:
+      type: object
+      required: [termsVersion]
+      properties:
+        termsVersion: { type: string }
+    TermsAcceptance:
+      type: object
+      required: [version, acceptedAt]
+      properties:
+        version: { type: string }
+        acceptedAt: { $ref: '#/components/schemas/Timestamp' }
+    Plan: { type: string, enum: [free, paid] }
+    StorageLocation: { type: string, enum: [platform, google-drive] }
+    Me:
+      type: object
+      required: [id, email, authProvider, trialUsed, termsAcceptance, plan, storageLocation, spendCapUsd, currentTermsVersion]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        authProvider: { type: string, enum: [email, google] }
+        trialUsed: { type: boolean }
+        termsAcceptance:
+          oneOf:
+            - { $ref: '#/components/schemas/TermsAcceptance' }
+            - { type: 'null' }
+        currentTermsVersion: { type: string }
+        plan:
+          oneOf:
+            - { $ref: '#/components/schemas/Plan' }
+            - { type: 'null' }
+        storageLocation: { $ref: '#/components/schemas/StorageLocation' }
+        spendCapUsd: { $ref: '#/components/schemas/Usd' }
+    MePatch:
+      type: object
+      properties:
+        plan: { $ref: '#/components/schemas/Plan' }
+        storageLocation: { $ref: '#/components/schemas/StorageLocation' }
+
+    # ------------------------------------------------------------ connections and usage
+    ConnectionProvider: { type: string, enum: [openrouter, huggingface, google-drive] }
+    Connection:
+      type: object
+      required: [id, provider, status, scopes, connectedAt]
+      properties:
+        id: { type: string }
+        provider: { $ref: '#/components/schemas/ConnectionProvider' }
+        status: { type: string, enum: [active, expired, revoked, out-of-credit] }
+        scopes: { type: array, items: { type: string } }
+        creditLimitUsd: { type: [number, 'null'] }
+        expiresAt: { type: [string, 'null'], format: date-time }
+        connectedAt: { $ref: '#/components/schemas/Timestamp' }
+    ConnectionList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Connection' } }
+    ConnectionStart:
+      type: object
+      required: [redirectUrl]
+      properties:
+        redirectUrl: { type: string }
+    ConnectionKeyRequest:
+      type: object
+      required: [provider, key]
+      properties:
+        provider: { type: string, enum: [openrouter, huggingface] }
+        key: { type: string, writeOnly: true }
+    PickerToken:
+      type: object
+      required: [accessToken, expiresAt]
+      properties:
+        accessToken: { type: string }
+        expiresAt: { $ref: '#/components/schemas/Timestamp' }
+    Usage:
+      type: object
+      required: [spentUsd, capUsd, billedTo]
+      properties:
+        spentUsd: { $ref: '#/components/schemas/Usd' }
+        capUsd: { $ref: '#/components/schemas/Usd' }
+        billedTo: { $ref: '#/components/schemas/BilledTo' }
+        connectionId: { type: [string, 'null'] }
+    UsageCapRequest:
+      type: object
+      required: [capUsd]
+      properties:
+        capUsd: { $ref: '#/components/schemas/Usd' }
+
+    # ------------------------------------------------------------ registries
+    ModelSettings:
+      x-added-from: wireframe
+      description: Advanced model settings (step 4). Saved on every job and rendition so a page can be redrawn exactly.
+      type: object
+      required: [keepSeed, styleStrength]
+      properties:
+        seed: { type: [integer, 'null'] }
+        keepSeed: { type: boolean }
+        styleStrength: { type: integer, minimum: 0, maximum: 100, description: '0 = more likeness, 100 = more style' }
+        steps: { type: [integer, 'null'], minimum: 1 }
+        guidance: { type: [number, 'null'], minimum: 0 }
+    StylePack:
+      type: object
+      required: [id, name, family, version, baseModel, sampleImages, licence, styleCheckPassed, defaults]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        family: { type: string }
+        version: { type: integer }
+        baseModel: { type: string }
+        sampleImages: { type: array, minItems: 2, maxItems: 4, items: { $ref: '#/components/schemas/ImageRef' } }
+        licence:
+          type: object
+          required: [image, rent]
+          properties:
+            image: { type: boolean }
+            rent: { type: boolean }
+        styleCheckPassed: { type: boolean }
+        defaults: { $ref: '#/components/schemas/ModelSettings' }
+    StylePackList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/StylePack' } }
+    Model:
+      type: object
+      required: [id, provider, modelId, referenceLimit, supportsEdit, settingsSupported, costRule, credentialSources]
+      properties:
+        id: { type: string }
+        provider: { type: string, enum: [openrouter, huggingface, civitai, self-hosted] }
+        modelId: { type: string }
+        referenceLimit: { type: integer }
+        supportsEdit: { type: boolean }
+        settingsSupported:
+          x-added-from: wireframe
+          description: Which advanced settings this model accepts; unsupported ones are greyed out.
+          type: object
+          required: [seed, steps, guidance, styleStrength]
+          properties:
+            seed: { type: boolean }
+            steps: { type: boolean }
+            guidance: { type: boolean }
+            styleStrength: { type: boolean }
+        costRule:
+          type: object
+          required: [unit, usd]
+          properties:
+            unit: { type: string, enum: [image, token, gpu-minute] }
+            usd: { type: number }
+        credentialSources: { type: array, items: { type: string, enum: [platform, openrouter, huggingface] } }
+    ModelList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Model' } }
+    FontOption: { type: string, enum: [storybook-serif, classic, handwritten, sans] }
+    TextSizeStep: { type: string, enum: [small, medium, large] }
+    Theme:
+      type: object
+      description: A named theme. Token values (font stacks, colours, sizes) live in the front end's theme files, keyed by id.
+      required: [id, name, version, fontPair, palette, textSize, defaultLayout]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: integer }
+        fontPair: { $ref: '#/components/schemas/FontOption' }
+        palette: { type: string, enum: [paper, night-sky, rose, garden] }
+        textSize: { $ref: '#/components/schemas/TextSizeStep' }
+        defaultLayout: { $ref: '#/components/schemas/PageLayout' }
+    ThemeList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Theme' } }
+    Estimate:
+      type: object
+      required: [imageCount, costUsd, seconds]
+      properties:
+        imageCount: { type: integer }
+        costUsd: { $ref: '#/components/schemas/Usd' }
+        seconds: { type: integer }
+
+    # ------------------------------------------------------------ assets
+    AssetPurpose: { type: string, enum: [character-photo, capture-frame, page-reference, music, slot-replacement, edit-mask] }
+    Asset:
+      type: object
+      required: [id, contentHash, size, location, retention]
+      properties:
+        id: { type: string }
+        url: { type: [string, 'null'] }
+        contentHash: { type: string }
+        size: { type: integer }
+        location: { $ref: '#/components/schemas/StorageLocation' }
+        retention: { type: string, enum: [delete-after-use, keep-while-published, time-limit] }
+    AssetList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Asset' } }
+    AssetUploadRequest:
+      type: object
+      required: [purpose, contentType, size]
+      properties:
+        purpose: { $ref: '#/components/schemas/AssetPurpose' }
+        contentType: { type: string }
+        size: { type: integer, minimum: 1 }
+    AssetUpload:
+      type: object
+      required: [asset, uploadUrl]
+      properties:
+        asset: { $ref: '#/components/schemas/Asset' }
+        uploadUrl: { type: string }
+    AssetImportRequest:
+      type: object
+      required: [connectionId, fileIds, purpose]
+      properties:
+        connectionId: { type: string }
+        fileIds: { type: array, items: { type: string }, minItems: 1 }
+        purpose: { $ref: '#/components/schemas/AssetPurpose' }
+
+    # ------------------------------------------------------------ stories and pages
+    TextStyle:
+      x-added-from: wireframe
+      description: Per-page overrides of the book theme for the words. "theme" values follow the book theme.
+      type: object
+      required: [font, size, colour, backing, align]
+      properties:
+        font: { type: string, enum: [theme, storybook-serif, classic, handwritten, sans] }
+        size: { type: string, enum: [theme, smaller, larger, extra-large] }
+        colour: { type: string, enum: [theme-text, theme-accent, white, black, custom] }
+        customColour:
+          oneOf:
+            - { $ref: '#/components/schemas/HexColour' }
+            - { type: 'null' }
+        backing: { type: string, enum: [theme-box, none, solid, shadow] }
+        align: { type: string, enum: [left, centre, right] }
+    TextBox:
+      x-added-from: wireframe
+      description: Position and size of the text layer as shares of the page, so it lands in the same spot on phones.
+      type: object
+      required: [x, y, width, height]
+      properties:
+        x: { $ref: '#/components/schemas/Fraction' }
+        y: { $ref: '#/components/schemas/Fraction' }
+        width: { $ref: '#/components/schemas/Fraction' }
+        height: { $ref: '#/components/schemas/Fraction' }
+    TextLayer:
+      x-added-from: wireframe
+      description: Words are a live text layer over or beside the image, never drawn into it.
+      type: object
+      required: [box, style]
+      properties:
+        box: { $ref: '#/components/schemas/TextBox' }
+        style: { $ref: '#/components/schemas/TextStyle' }
+    Background:
+      x-added-from: wireframe
+      type: object
+      required: [text, source]
+      properties:
+        text: { type: string, maxLength: 600 }
+        source: { type: string, enum: [auto, edited], description: 'auto = drafted by a text model from moment, place, date, mood and weather' }
+    OutfitPreset: { type: string, enum: [signature, swimwear, winter, formal, as-usual, custom] }
+    CharacterOutfit:
+      x-added-from: wireframe
+      type: object
+      required: [characterId, preset]
+      properties:
+        characterId: { type: string }
+        preset: { $ref: '#/components/schemas/OutfitPreset' }
+        description: { type: [string, 'null'], maxLength: 200 }
+        accessory: { type: [string, 'null'], maxLength: 120 }
+    TimeOfDay:
+      x-added-from: wireframe
+      type: string
+      enum: [daytime, golden-hour, night]
+    Weather:
+      x-added-from: wireframe
+      type: string
+      enum: [sunny, overcast, rain, snow]
+    PageStatus: { type: string, enum: [empty, draft, accepted, stale] }
+    PageFields:
+      type: object
+      properties:
+        moment: { type: string, maxLength: 500 }
+        date: { type: [string, 'null'], description: ISO date or YYYY-MM }
+        place: { type: string, maxLength: 120 }
+        cast: { type: array, items: { type: string } }
+        refPhotoAssetIds: { type: array, maxItems: 3, items: { type: string } }
+        words: { type: string, maxLength: 280 }
+        mood: { $ref: '#/components/schemas/Mood' }
+        outfit: { type: string, enum: [signature, swimwear, winter, formal], description: 'API tab field; superseded per character by outfits' }
+        layout: { $ref: '#/components/schemas/PageLayout' }
+        background: { $ref: '#/components/schemas/Background' }
+        outfits: { type: array, items: { $ref: '#/components/schemas/CharacterOutfit' } }
+        timeOfDay: { $ref: '#/components/schemas/TimeOfDay' }
+        weather: { $ref: '#/components/schemas/Weather' }
+        textLayer: { $ref: '#/components/schemas/TextLayer' }
+    Page:
+      allOf:
+        - $ref: '#/components/schemas/PageFields'
+        - type: object
+          required: [id, slot, moment, place, cast, refPhotoAssetIds, words, mood, layout, background, outfits, timeOfDay, weather, textLayer, status]
+          properties:
+            id: { type: string }
+            slot: { $ref: '#/components/schemas/SlotName' }
+            status: { $ref: '#/components/schemas/PageStatus' }
+    PageCreate:
+      allOf:
+        - $ref: '#/components/schemas/PageFields'
+        - type: object
+          properties:
+            afterPageId: { type: [string, 'null'] }
+    PagePatch: { $ref: '#/components/schemas/PageFields' }
+    Occasion: { type: string, enum: [year-together, anniversary, something-else] }
+    StoryFields:
+      type: object
+      properties:
+        workingTitle: { type: string, maxLength: 120 }
+        title: { type: string, maxLength: 120 }
+        subtitle: { type: string, maxLength: 160 }
+        occasion: { $ref: '#/components/schemas/Occasion' }
+        pageShape: { $ref: '#/components/schemas/PageShape' }
+        pageCountTarget: { type: integer, enum: [12, 24, 36] }
+        cover:
+          type: object
+          required: [scene, cast]
+          properties:
+            scene: { type: string, maxLength: 500 }
+            cast: { type: array, items: { type: string } }
+        dedication:
+          type: object
+          required: [text]
+          properties:
+            text: { type: string, maxLength: 280 }
+        endPage:
+          type: object
+          required: [text, illustrate]
+          properties:
+            text: { type: string, maxLength: 280 }
+            illustrate: { type: boolean }
+        pageOrder: { type: array, items: { type: string } }
+    Story:
+      allOf:
+        - $ref: '#/components/schemas/StoryFields'
+        - type: object
+          required: [id, workingTitle, title, subtitle, occasion, pageShape, pageCountTarget, cover, dedication, endPage, pageOrder, cast, pages, editionId, templateId, updatedAt]
+          properties:
+            id: { type: string }
+            cast: { type: array, items: { type: string } }
+            pages: { type: array, items: { $ref: '#/components/schemas/Page' } }
+            editionId: { type: string }
+            templateId: { type: [string, 'null'] }
+            updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    StoryPatch: { $ref: '#/components/schemas/StoryFields' }
+    StoryCreate:
+      allOf:
+        - $ref: '#/components/schemas/StoryFields'
+        - type: object
+          properties:
+            templateId: { type: string, enum: [trial-6] }
+    StoryCreated:
+      type: object
+      required: [story, editionId]
+      properties:
+        story: { $ref: '#/components/schemas/Story' }
+        editionId: { type: string }
+    StorySummary:
+      type: object
+      required: [id, workingTitle, updatedAt]
+      properties:
+        id: { type: string }
+        workingTitle: { type: string }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    StorySummaryList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/StorySummary' } }
+
+    # ------------------------------------------------------------ characters
+    Traits:
+      type: object
+      properties:
+        hair: { type: string }
+        eyes: { type: string }
+        skinTone: { type: string }
+        glasses: { type: string }
+        build: { type: string }
+        relativeHeight: { type: string }
+        signatureOutfit: { type: string }
+        accessories: { type: string }
+        species: { type: string }
+        breed: { type: string }
+        coat: { type: string }
+        markings: { type: string }
+        size: { type: string }
+    Photo:
+      type: object
+      required: [id, assetId, source, faceCheck]
+      properties:
+        id: { type: string }
+        assetId: { type: string }
+        source: { type: string, enum: [upload, google-drive, capture] }
+        faceCheck:
+          type: object
+          required: [passed]
+          properties:
+            passed: { type: boolean }
+            reason: { type: [string, 'null'] }
+    PhotoAttach:
+      type: object
+      required: [assetId, source]
+      properties:
+        assetId: { type: string }
+        source: { type: string, enum: [upload, google-drive, capture] }
+    Lock:
+      type: object
+      required: [stylePackId, stylePackVersion, renditionId, traitsSnapshot, lockedAt]
+      properties:
+        stylePackId: { type: string }
+        stylePackVersion: { type: integer }
+        renditionId: { type: string }
+        traitsSnapshot: { $ref: '#/components/schemas/Traits' }
+        lockedAt: { $ref: '#/components/schemas/Timestamp' }
+    LockRequest:
+      type: object
+      required: [renditionId]
+      properties:
+        renditionId: { type: string }
+    UnlockResult:
+      type: object
+      required: [stalePages]
+      properties:
+        stalePages: { type: array, items: { type: string } }
+    CharacterRole: { type: string, enum: [me, partner, pet, friend-or-family] }
+    CharacterFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 60 }
+        role: { $ref: '#/components/schemas/CharacterRole' }
+        personality: { type: array, items: { type: string } }
+        traits: { $ref: '#/components/schemas/Traits' }
+        consentConfirmed: { type: boolean, writeOnly: true }
+    Character:
+      type: object
+      required: [id, name, role, kind, personality, photos, traits, traitsSource, consent, locks, status]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/CharacterRole' }
+        kind: { type: string, enum: [person, pet] }
+        personality: { type: array, items: { type: string } }
+        photos: { type: array, items: { $ref: '#/components/schemas/Photo' } }
+        traits: { $ref: '#/components/schemas/Traits' }
+        traitsSource:
+          oneOf:
+            - type: object
+              required: [jobId, edited]
+              properties:
+                jobId: { type: string }
+                edited: { type: boolean }
+            - { type: 'null' }
+        consent:
+          oneOf:
+            - type: object
+              required: [confirmedAt, confirmedBy]
+              properties:
+                confirmedAt: { $ref: '#/components/schemas/Timestamp' }
+                confirmedBy: { type: string }
+            - { type: 'null' }
+        locks: { type: array, items: { $ref: '#/components/schemas/Lock' } }
+        status: { type: string, enum: [empty, draft, sheet-ready, locked] }
+    CharacterList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Character' } }
+    CharacterCreate:
+      allOf:
+        - $ref: '#/components/schemas/CharacterFields'
+        - type: object
+          required: [name, role]
+    CharacterPatch: { $ref: '#/components/schemas/CharacterFields' }
+
+    # ------------------------------------------------------------ jobs
+    JobType: { type: string, enum: [traits, character-sheet, page, cover, edit] }
+    JobStatus: { type: string, enum: [queued, running, done, failed, cancelled, paused-credits] }
+    JobInput:
+      type: object
+      required: [type]
+      properties:
+        type: { $ref: '#/components/schemas/JobType' }
+        storyId: { type: string }
+        characterId: { type: string }
+        pageId: { type: string }
+        slot: { $ref: '#/components/schemas/SlotName' }
+        stylePackId: { type: string }
+        modelId: { type: string }
+        preview: { type: boolean, description: Style preview on the style board }
+        parentRenditionId: { type: string }
+        instruction: { type: string, maxLength: 300, description: Image editor instruction }
+        maskAssetId: { type: string }
+        keepCharactersLocked: { type: boolean }
+        feedback:
+          x-added-from: wireframe
+          type: string
+          maxLength: 300
+          description: Regenerate feedback ("say what should change"); added to the scene spec for this run only.
+        modelSettings: { $ref: '#/components/schemas/ModelSettings' }
+    JobsRequest:
+      type: object
+      required: [jobs]
+      properties:
+        jobs: { type: array, minItems: 1, items: { $ref: '#/components/schemas/JobInput' } }
+    JobRef:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string }
+        status: { $ref: '#/components/schemas/JobStatus' }
+    JobsQueued:
+      type: object
+      required: [batchId, jobs]
+      properties:
+        batchId: { type: [string, 'null'] }
+        jobs: { type: array, items: { $ref: '#/components/schemas/JobRef' } }
+    JobEstimate:
+      type: object
+      required: [count, costUsd, seconds, billedTo, fitsCap]
+      properties:
+        count: { type: integer }
+        costUsd: { $ref: '#/components/schemas/Usd' }
+        seconds: { type: integer }
+        billedTo: { $ref: '#/components/schemas/BilledTo' }
+        fitsCap: { type: boolean }
+    PromptLayer:
+      type: object
+      required: [order, name, text, version]
+      properties:
+        order: { type: integer, minimum: 1, maximum: 5 }
+        name: { type: string, enum: [layout-rules, style-spec, character-spec, scene-spec, exclusions] }
+        text: { type: string }
+        version: { type: string }
+    Job:
+      type: object
+      required: [id, type, status, progress, input, provider, modelId, promptLayers, modelSettings, costUsd, seconds, billedTo, credentialSource, output, error]
+      properties:
+        id: { type: string }
+        batchId: { type: [string, 'null'] }
+        type: { $ref: '#/components/schemas/JobType' }
+        status: { $ref: '#/components/schemas/JobStatus' }
+        progress: { $ref: '#/components/schemas/Fraction' }
+        input: { $ref: '#/components/schemas/JobInput' }
+        provider: { type: string }
+        modelId: { type: string }
+        promptLayers: { type: array, items: { $ref: '#/components/schemas/PromptLayer' } }
+        modelSettings: { $ref: '#/components/schemas/ModelSettings' }
+        costUsd: { $ref: '#/components/schemas/Usd' }
+        seconds: { type: number }
+        billedTo: { $ref: '#/components/schemas/BilledTo' }
+        credentialSource: { type: string, description: platform or a user Connection id }
+        output:
+          type: object
+          properties:
+            renditionIds: { type: array, items: { type: string } }
+            traits: { $ref: '#/components/schemas/Traits' }
+        error:
+          oneOf:
+            - { $ref: '#/components/schemas/Error' }
+            - { type: 'null' }
+    JobList:
+      type: object
+      required: [items, summary]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Job' } }
+        summary:
+          type: object
+          required: [queued, running, done, failed, costUsd]
+          properties:
+            queued: { type: integer }
+            running: { type: integer }
+            done: { type: integer }
+            failed: { type: integer }
+            costUsd: { $ref: '#/components/schemas/Usd' }
+    JobPatch:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [cancelled] }
+    JobEvent:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [job, usage] }
+        job: { $ref: '#/components/schemas/JobRef' }
+        usage: { $ref: '#/components/schemas/Usage' }
+    Batch:
+      type: object
+      required: [id, status, jobIds]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [running, paused, done] }
+        jobIds: { type: array, items: { type: string } }
+    BatchPatch:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [running, paused] }
+
+    # ------------------------------------------------------------ renditions
+    Rendition:
+      type: object
+      required: [id, slot, ownerType, ownerId, stylePackId, modelId, jobId, status, image, parentRenditionId, modelSettings, preview, costUsd, seconds, createdAt]
+      properties:
+        id: { type: string }
+        slot: { type: string, description: 'Edition slot, or sheet-* for a character sheet' }
+        ownerType: { type: string, enum: [story, character] }
+        ownerId: { type: string }
+        stylePackId: { type: string }
+        modelId: { type: string }
+        jobId: { type: string }
+        status: { type: string, enum: [queued, running, done, failed] }
+        image:
+          oneOf:
+            - { $ref: '#/components/schemas/ImageRef' }
+            - { type: 'null' }
+        parentRenditionId: { type: [string, 'null'] }
+        editInstruction: { type: [string, 'null'] }
+        feedback:
+          x-added-from: wireframe
+          type: [string, 'null']
+        modelSettings: { $ref: '#/components/schemas/ModelSettings' }
+        preview: { type: boolean }
+        quality: { type: [string, 'null'] }
+        costUsd: { $ref: '#/components/schemas/Usd' }
+        seconds: { type: number }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+    RenditionList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Rendition' } }
+
+    # ------------------------------------------------------------ editions
+    ThemeOverrides:
+      type: object
+      properties:
+        fontPair: { $ref: '#/components/schemas/FontOption' }
+        textSize: { $ref: '#/components/schemas/TextSizeStep' }
+        palette: { type: string, enum: [paper, night-sky, rose, garden] }
+        defaultLayout: { $ref: '#/components/schemas/PageLayout' }
+    SlotState: { type: string, enum: [empty, accepted, stale, blocked] }
+    Slot:
+      type: object
+      required: [slot, renditionId, assetId, state, reasons]
+      properties:
+        slot: { $ref: '#/components/schemas/SlotName' }
+        renditionId: { type: [string, 'null'] }
+        assetId: { type: [string, 'null'] }
+        state: { $ref: '#/components/schemas/SlotState' }
+        reasons: { type: array, items: { type: string } }
+    SlotChange:
+      type: object
+      required: [action]
+      properties:
+        action: { type: string, enum: [set, accept, unlock, swap] }
+        renditionId: { type: string }
+        assetId: { type: string }
+    SlotsPatch:
+      type: object
+      required: [slots]
+      properties:
+        slots:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/SlotChange'
+              - type: object
+                required: [slot]
+                properties:
+                  slot: { $ref: '#/components/schemas/SlotName' }
+    Cue:
+      type: object
+      required: [slot, t]
+      properties:
+        slot: { type: string, description: 'cover, dedication, end, page-N or page-N-M' }
+        t: { type: number, minimum: 0 }
+    CuesPut:
+      type: object
+      required: [cues, tapOffsetMs]
+      properties:
+        cues: { type: array, items: { $ref: '#/components/schemas/Cue' } }
+        tapOffsetMs: { type: integer }
+    Music:
+      type: object
+      required: [assetId, title, durationSec, permission]
+      properties:
+        assetId: { type: string }
+        title: { type: string }
+        durationSec: { type: number }
+        permission: { type: string, enum: [owned, licensed] }
+    MusicPut:
+      type: object
+      required: [assetId, title, permission]
+      properties:
+        assetId: { type: string }
+        title: { type: string }
+        permission: { type: string, enum: [owned, licensed] }
+    Visibility: { type: string, enum: [private-link, password, public] }
+    Publication:
+      type: object
+      required: [visibility, slug, url, follow]
+      properties:
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        slug: { type: string }
+        url: { type: string }
+        follow: { type: boolean, description: Follow the newest frozen version }
+    PublicationPut:
+      type: object
+      required: [visibility, slug]
+      properties:
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        slug: { type: string, pattern: '^[a-z0-9-]{3,60}$' }
+        password: { type: string, writeOnly: true }
+        follow: { type: boolean }
+    Edition:
+      type: object
+      required: [id, storyId, stylePackId, modelId, shortlist, themeId, themeOverrides, slots, readiness, readingMode, phoneSpreadMode, music, cues, tapOffsetMs, version, publication]
+      properties:
+        id: { type: string }
+        storyId: { type: string }
+        stylePackId: { type: [string, 'null'] }
+        modelId: { type: [string, 'null'] }
+        shortlist:
+          type: array
+          items:
+            type: object
+            required: [stylePackId, version]
+            properties:
+              stylePackId: { type: string }
+              version: { type: integer }
+        themeId: { type: string }
+        themeOverrides: { $ref: '#/components/schemas/ThemeOverrides' }
+        slots: { type: array, items: { $ref: '#/components/schemas/Slot' } }
+        readiness:
+          type: object
+          required: [acceptedSlots, totalSlots, staleSlots, ready]
+          properties:
+            acceptedSlots: { type: integer }
+            totalSlots: { type: integer }
+            staleSlots: { type: array, items: { type: string } }
+            ready: { type: boolean }
+        readingMode: { type: string, enum: [manual, manual-and-play-along] }
+        phoneSpreadMode: { type: string, enum: [pan, split] }
+        music:
+          oneOf:
+            - { $ref: '#/components/schemas/Music' }
+            - { type: 'null' }
+        cues: { type: array, items: { $ref: '#/components/schemas/Cue' } }
+        tapOffsetMs: { type: integer }
+        version: { type: integer }
+        publication:
+          oneOf:
+            - { $ref: '#/components/schemas/Publication' }
+            - { type: 'null' }
+    EditionPatch:
+      type: object
+      properties:
+        shortlist:
+          type: array
+          items:
+            type: object
+            required: [stylePackId, version]
+            properties:
+              stylePackId: { type: string }
+              version: { type: integer }
+        stylePackId: { type: string }
+        themeId: { type: string }
+        themeOverrides: { $ref: '#/components/schemas/ThemeOverrides' }
+        readingMode: { type: string, enum: [manual, manual-and-play-along] }
+        phoneSpreadMode: { type: string, enum: [pan, split] }
+    EditionVersion:
+      type: object
+      required: [version, bookAssetId, createdAt]
+      properties:
+        version: { type: integer }
+        bookAssetId: { type: string }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+
+    # ------------------------------------------------------------ book.json (what the renderer reads)
+    BookPage:
+      type: object
+      required: [slot, layout]
+      properties:
+        slot: { type: string, description: 'cover, dedication, end, page-N or page-N-M' }
+        layout: { $ref: '#/components/schemas/BookPageLayout' }
+        img: { type: [string, 'null'], description: Signed CDN URL of the chosen rendition }
+        alt: { type: [string, 'null'] }
+        title: { type: [string, 'null'] }
+        subtitle: { type: [string, 'null'] }
+        text: { type: [string, 'null'] }
+        textLayer:
+          oneOf:
+            - { $ref: '#/components/schemas/TextLayer' }
+            - { type: 'null' }
+    BookJson:
+      type: object
+      required: [edition, version, theme, title, pageShape, pages]
+      properties:
+        edition: { type: string }
+        version: { type: integer }
+        theme: { type: string, description: Theme id }
+        themeOverrides: { $ref: '#/components/schemas/ThemeOverrides' }
+        title: { type: string }
+        subtitle: { type: [string, 'null'] }
+        pageShape: { $ref: '#/components/schemas/PageShape' }
+        music:
+          oneOf:
+            - type: object
+              required: [src, cues]
+              properties:
+                src: { type: string }
+                cues: { type: array, items: { $ref: '#/components/schemas/Cue' } }
+            - { type: 'null' }
+        pages: { type: array, minItems: 1, items: { $ref: '#/components/schemas/BookPage' } }
+    BookAccessRequest:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string, writeOnly: true }
+    BookAccess:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token: { type: string }
+        expiresAt: { $ref: '#/components/schemas/Timestamp' }

@@ -1,0 +1,20 @@
+.badge {
+  display: inline-flex;
+  align-self: flex-start;
+  width: fit-content;
+  align-items: center;
+  padding: var(--sb-space-1) var(--sb-space-3);
+  border-radius: var(--sb-radius-pill);
+  font-size: var(--sb-font-size-xs);
+  font-weight: var(--sb-font-weight-medium);
+  line-height: var(--sb-line-height-tight);
+  background: var(--sb-color-surface-raised);
+  color: var(--sb-color-text-muted);
+  border: var(--sb-border-thin) solid var(--sb-color-border);
+}
+
+.badge[data-tone='accent'] {
+  background: var(--sb-color-accent-soft);
+  color: var(--sb-color-accent);
+  border-color: transparent;
+}

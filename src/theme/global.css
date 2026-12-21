@@ -1,0 +1,41 @@
+/* Base element styles. Every value is a token from the active app theme. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light dark;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--sb-color-bg);
+  color: var(--sb-color-text);
+  font-family: var(--sb-font-body);
+  font-size: var(--sb-font-size-md);
+  line-height: var(--sb-line-height-normal);
+  overflow-x: hidden;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: var(--sb-size-focus-ring) solid var(--sb-color-focus);
+  outline-offset: var(--sb-border-thick);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}

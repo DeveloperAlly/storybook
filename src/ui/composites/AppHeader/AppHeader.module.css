@@ -1,0 +1,26 @@
+.header {
+  border-bottom: var(--sb-border-thin) solid var(--sb-color-border);
+  background: var(--sb-color-surface);
+}
+
+.inner {
+  max-width: var(--sb-size-content-max);
+  margin: 0 auto;
+  padding: var(--sb-space-3) var(--sb-space-4);
+}
+
+.brand {
+  font-family: var(--sb-font-heading);
+}
+
+.link {
+  color: var(--sb-color-text);
+  font-size: var(--sb-font-size-sm);
+  font-weight: var(--sb-font-weight-medium);
+  text-decoration: none;
+}
+
+.link:hover {
+  color: var(--sb-color-accent);
+  text-decoration: underline;
+}

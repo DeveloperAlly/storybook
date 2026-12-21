@@ -1,0 +1,9 @@
+{
+  "threshold": 1,
+  "minTokens": 40,
+  "reporters": ["console"],
+  "format": ["typescript", "tsx", "css"],
+  "ignore": ["**/generated/**", "**/*.d.ts"],
+  "absolute": false,
+  "gitignore": true
+}
